@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hisaab Bolo - Speak Your Account</title>
+<style>
+:root{--saf:#FF9933;--grn:#0B6E4F;--amb:#E8A100;--red:#C62828;--cream:#FFF8EC;--ink:#1d1d1d}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--cream);color:var(--ink);font-size:20px}
+header{background:var(--grn);color:#fff;padding:12px 16px;display:flex;justify-content:space-between;align-items:center}
+header h1{margin:0;font-size:22px}
+select{font-size:18px;padding:8px;border-radius:10px;border:2px solid #fff;background:#fff;min-height:44px}
+nav{display:flex;gap:8px;padding:10px 12px;background:#fff;position:sticky;top:0;z-index:2;box-shadow:0 2px 6px #0002}
+nav button{flex:1;min-height:56px;font-size:18px;font-weight:700;border:2px solid var(--grn);background:#fff;color:var(--grn);border-radius:14px}
+nav button.on{background:var(--grn);color:#fff}
+main{padding:14px;max-width:520px;margin:auto}
+.mic{display:block;margin:10px auto;width:min(62vw,260px);height:min(62vw,260px);border-radius:50%;border:none;background:var(--saf);color:#fff;font-size:90px;box-shadow:0 8px 20px #ff993388;cursor:pointer}
+.mic.live{background:var(--red);animation:pulse 1s infinite}
+.mic.warn{background:var(--amb)}
+@keyframes pulse{50%{transform:scale(1.07)}}
+.hint{text-align:center;font-weight:700;font-size:22px;margin:6px 0 12px}
+.card{background:#fff;border-radius:16px;padding:14px;margin:10px 0;border-left:10px solid var(--amb);box-shadow:0 2px 8px #0001}
+.card.verified{border-color:var(--grn)}.card.disputed{border-color:var(--red)}
+.badge{display:inline-block;padding:4px 10px;border-radius:20px;color:#fff;font-size:16px;font-weight:700}
+.b-waiting{background:var(--amb)}.b-verified{background:var(--grn)}.b-disputed{background:var(--red)}
+.row{display:flex;gap:10px;margin-top:10px}
+.big{flex:1;min-height:60px;font-size:22px;font-weight:800;border:none;border-radius:14px;color:#fff;cursor:pointer}
+.yes{background:var(--grn)}.no{background:var(--red)}.alt{background:var(--saf)}
+.pending{border:3px dashed var(--saf);background:#fff3e0}
+.chips button{display:block;width:100%;min-height:56px;margin:8px 0;font-size:19px;border-radius:14px;border:2px solid var(--saf);background:#fff}
+.nums{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.num{background:#fff;border-radius:16px;padding:14px;text-align:center;box-shadow:0 2px 8px #0001}
+.num b{display:block;font-size:34px;color:var(--grn)}
+.num.due b{color:var(--saf)}
+.small{font-size:15px;color:#555}
+#status{min-height:30px;text-align:center;font-size:18px;color:#444}
+.proof{border:4px solid var(--grn);background:#fff;border-radius:18px;padding:16px;margin-top:12px}
+.hide{display:none}
+.tag{font-size:14px;background:#e8f5e9;color:var(--grn);padding:3px 8px;border-radius:10px}
+</style>
+</head>
+<body>
+<header>
+  <h1>🎙️ Hisaab Bolo</h1>
+  <select id="lang" aria-label="Language">
+    <option value="hi-IN">हिन्दी</option>
+    <option value="hi-IN" data-mix="1">Hinglish</option>
+    <option value="en-IN">English</option>
+  </select>
+</header>
+<nav>
+  <button id="t1" class="on">👩 Worker</button>
+  <button id="t2">🧑‍💼 Employer</button>
+  <button id="t3">📒 Hisaab</button>
+</nav>
+<main>
+<section id="v1">
+  <button class="mic" id="mic" aria-label="Dabaiye aur boliye">🎤</button>
+  <div class="hint" id="hint">Dabaiye aur boliye</div>
+  <div id="status"></div>
+  <div id="pending"></div>
+  <div class="chips" id="chips">
+    <div class="small">Mic na chale to yahan dabaiye:</div>
+    <button data-p="Aaj Sharma ji ke yahan kaam kiya">🧹 Aaj Sharma ji ke yahan kaam kiya</button>
+    <button data-p="Sharma ji se paanch sau advance liya">💰 Sharma ji se paanch sau advance liya</button>
+    <button data-p="Hisaab batao">📒 Hisaab batao</button>
+  </div>
+  <h3>Pichhli entries <span class="tag" id="saved">📱 Phone mein saved</span></h3>
+  <div id="recent"></div>
+</section>
+<section id="v2" class="hide"><h3>Malik ki taraf se pushti</h3><div id="elist"></div></section>
+<section id="v3" class="hide">
+  <div class="nums" id="nums"></div>
+  <div class="row"><button class="big alt" id="listen">🔊 Suniye</button><button class="big yes" id="proofBtn">🧾 Proof card</button></div>
+  <div id="proof"></div>
+  <p class="small">Daily rate: Rs 300 per ghar. Proof card mein sirf "Voice verified" entries judti hain.</p>
+</section>
+</main>
+<script>
+const RATE=300, EMP=[{k:['sharma','शर्मा'],n:'Sharma ji'},{k:['mehta','मेहता'],n:'Mehta ji'}];
+const $=id=>document.getElementById(id);
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+let db=load(), pend=null, fails=0;
+function load(){try{const d=JSON.parse(localStorage.getItem('hb'));if(d)return d}catch(e){}return{worker:'Sunita',entries:[]}}
+function save(){try{localStorage.setItem('hb',JSON.stringify(db))}catch(e){}}
+const today=()=>new Date().toISOString().slice(0,10);
+const month=()=>today().slice(0,7);
+
+/* ---------- speech out ---------- */
+function say(t){try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang=$('lang').value;u.rate=.9;speechSynthesis.speak(u)}catch(e){}}
+
+/* ---------- parsing ---------- */
+const W={'ek':1,'एक':1,'do':2,'दो':2,'teen':3,'तीन':3,'char':4,'chaar':4,'चार':4,'paanch':5,'panch':5,'पांच':5,'पाँच':5,'chhe':6,'छह':6,'saat':7,'सात':7,'aath':8,'आठ':8,'nau':9,'नौ':9,'das':10,'दस':10,'bees':20,'बीस':20,'pachas':50,'पचास':50};
+function num(s){
+  const m=s.match(/\d+/);if(m)return +m[0];
+  let tot=0,cur=0,found=false;
+  for(const w of s.split(/\s+/)){
+    if(['sau','सौ'].includes(w)){cur=(cur||1)*100;found=true}
+    else if(['hazaar','hazar','हज़ार','हजार'].includes(w)){tot+=(cur||1)*1000;cur=0;found=true}
+    else if(W[w]){cur+=W[w];found=true}
+  }
+  return found?tot+cur:0;
+}
+function parse(raw){
+  const s=raw.toLowerCase().replace(/[.,!?]/g,' ');
+  const has=a=>a.some(x=>s.includes(x));
+  if(has(['hisaab','हिसाब','batao','बताओ','summary']))return{type:'summary'};
+  const e=EMP.find(e=>e.k.some(k=>s.includes(k)));
+  let type=null;
+  if(has(['advance','एडवांस','udhaar','उधार','paisa liya']))type='advance';
+  else if(has(['leave','chhutti','chutti','छुट्टी','absent','nahi aayi','नहीं आई']))type='leave';
+  else if(has(['kaam','काम','work','aayi','आई']))type='kaam';
+  return{type,employer:e?e.n:null,amount:type==='advance'?num(s):0,raw};
+}
+function yes(s){s=s.toLowerCase();return /(haan|han|ha |हाँ|हां|yes|sahi|सही|theek|ठीक)/.test(s+' ')}
+function no(s){s=s.toLowerCase();return /(nahi|nahin|नहीं|galat|गलत|no )/.test(s+' ')}
+
+/* ---------- listen ---------- */
+function listen(cb,label){
+  if(!SR){fallback();return}
+  const r=new SR();r.lang=$('lang').value;r.interimResults=false;r.maxAlternatives=1;
+  let got=false,timer;
+  $('mic').className='mic live';$('hint').textContent='Boliye... 🔊';$('status').textContent=label||'Sun raha hoon';
+  timer=setTimeout(()=>{try{r.stop()}catch(e){}},6000);
+  r.onresult=ev=>{got=true;clearTimeout(timer);fails=0;cb(ev.results[0][0].transcript,ev.results[0][0].confidence)};
+  r.onerror=()=>{};
+  r.onend=()=>{$('mic').className='mic';$('hint').textContent='Dabaiye aur boliye';if(!got)miss()};
+  try{r.start()}catch(e){fallback()}
+}
+function miss(){
+  fails++;$('mic').className='mic warn';
+  const m='Shor zyada hai, phir se boliye';$('status').textContent='⚠️ '+m;say('शोर ज़्यादा है, फिर से बोलिए');
+  if(fails>=2)$('chips').classList.remove('hide');
+}
+function fallback(){$('status').textContent='Mic nahi chala - neeche se phrase chuniye';$('chips').classList.remove('hide')}
+
+/* ---------- worker flow ---------- */
+function handle(text,conf){
+  const p=parse(text);
+  if(p.type==='summary'){tab(3);readSummary();return}
+  if(!p.type){$('status').textContent='Samajh nahi aaya: "'+text+'"';say('समझ नहीं आया, फिर से बोलिए');fails++;if(fails>=2)$('chips').classList.remove('hide');return}
+  if(!p.employer){askEmployer(p);return}
+  if(p.type==='advance'&&!p.amount){$('status').textContent='Kitne rupaye? Phir se boliye';say('कितने रुपये? फिर से बोलिए');return}
+  confirmPending(p,conf);
+}
+function askEmployer(p){
+  pend=p;say('किसके यहाँ? शर्मा जी या मेहता जी?');
+  $('pending').innerHTML='<div class="card pending"><b>Kiske yahan?</b><div class="row">'+EMP.map((e,i)=>'<button class="big alt" data-e="'+i+'">'+e.n+'</button>').join('')+'</div></div>';
+  document.querySelectorAll('[data-e]').forEach(b=>b.onclick=()=>{pend.employer=EMP[b.dataset.e].n;confirmPending(pend)});
+}
+const ICON={kaam:'🧹',advance:'💰',leave:'🏠'};
+const LABEL={kaam:'kaam kiya',advance:'advance liya',leave:'chhutti li'};
+function confirmPending(p){
+  pend=p;
+  const line=p.type==='advance'?p.employer+' se '+p.amount+' rupaye advance':p.employer+' ke yahan aaj '+LABEL[p.type];
+  const needTwo=p.type==='advance'&&p.amount>5000;
+  p.step=needTwo?2:1;
+  $('pending').innerHTML='<div class="card pending"><div style="font-size:34px">'+ICON[p.type]+'</div><b>'+line+'</b>'+(p.type==='advance'?'<div class="small">🪙 '+p.amount+' rupaye</div>':'')+'<p>Sahi hai?</p><div class="row"><button class="big yes" id="py">✅ Haan</button><button class="big no" id="pn">❌ Nahi</button></div></div>';
+  $('py').onclick=()=>answer(true);$('pn').onclick=()=>answer(false);
+  say('मैंने सुना: '+line+'। सही है?'+(needTwo?' बड़ी रकम है, दो बार हाँ बोलिए।':''));
+  setTimeout(()=>listen(t=>{if(yes(t))answer(true);else if(no(t))answer(false);else{$('status').textContent='Haan ya nahi boliye'}},'Haan ya nahi?'),3800);
+}
+function answer(ok){
+  if(!pend)return;speechSynthesis.cancel();
+  if(!ok){pend=null;$('pending').innerHTML='';$('status').textContent='Theek hai, phir se boliye';say('ठीक है, फिर से बोलिए');return}
+  if(pend.step>1){pend.step--;say('एक बार और हाँ बोलिए');$('status').textContent='Badi rakam: ek baar aur haan';return}
+  db.entries.push({id:Date.now(),type:pend.type,employer:pend.employer,amount:pend.amount||0,date:today(),status:'waiting',ts:new Date().toISOString()});
+  save();pend=null;$('pending').innerHTML='';$('status').textContent='✅ Likh liya';say('लिख लिया।');render();
+}
+
+/* ---------- employer ---------- */
+function describe(e){
+  return e.type==='advance'?'Sunita ne '+e.amount+' rupaye advance liya':e.type==='leave'?'Sunita ne chhutti li':'Sunita ne aaj kaam kiya';
+}
+const fmt=ts=>new Date(ts).toLocaleString('en-IN',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'});
+function render(){
+  const rec=[...db.entries].reverse().slice(0,3);
+  $('recent').innerHTML=rec.length?rec.map(e=>'<div class="card '+e.status+'">'+ICON[e.type]+' <b>'+e.employer+'</b> - '+describe(e).replace('Sunita ne ','')+'<br><span class="badge b-'+e.status+'">'+({waiting:'Intezaar',verified:'Voice verified',disputed:'Vivaad'})[e.status]+'</span></div>').join(''):'<div class="small">Abhi koi entry nahi.</div>';
+  const list=[...db.entries].reverse();
+  $('elist').innerHTML=list.length?list.map(e=>'<div class="card '+e.status+'"><b>'+e.employer+'</b><br>'+ICON[e.type]+' '+describe(e)+'.<div class="small">'+fmt(e.ts)+'</div>'+
+    (e.status==='waiting'?'<div class="row"><button class="big yes" data-v="'+e.id+'">✅ Haan</button><button class="big no" data-d="'+e.id+'">❌ Nahi</button></div><button class="big alt" style="width:100%;margin-top:8px" data-s="'+e.id+'">🎤 Bolkar haan kahiye</button>':
+    '<span class="badge b-'+e.status+'">'+(e.status==='verified'?'✔ Voice verified '+fmt(e.vts):'Disputed')+'</span>')+'</div>').join(''):'<div class="small">Koi entry pushti ke liye nahi.</div>';
+  document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>setStatus(+b.dataset.v,'verified'));
+  document.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>setStatus(+b.dataset.d,'disputed'));
+  document.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>listen(t=>{if(yes(t))setStatus(+b.dataset.s,'verified');else if(no(t))setStatus(+b.dataset.s,'disputed')},'Haan ya nahi?'));
+  summary();
+}
+function setStatus(id,s){const e=db.entries.find(x=>x.id===id);if(e){e.status=s;e.vts=new Date().toISOString();save();render();say(s==='verified'?'पुष्टि हो गई':'विवाद दर्ज हुआ')}}
+
+/* ---------- summary ---------- */
+function calc(onlyVerified){
+  const es=db.entries.filter(e=>e.date.slice(0,7)===month()&&e.status!=='disputed'&&(!onlyVerified||e.status==='verified'));
+  const days=es.filter(e=>e.type==='kaam').length,adv=es.filter(e=>e.type==='advance').reduce((a,e)=>a+e.amount,0);
+  return{days,earned:days*RATE,adv,due:days*RATE-adv};
+}
+function summary(){
+  const c=calc(false);
+  $('nums').innerHTML=[['📅','Din kaam',c.days],['💵','Kamai','₹'+c.earned],['💰','Advance','₹'+c.adv],['✅','Baaki','₹'+c.due]].map((x,i)=>'<div class="num'+(i==3?' due':'')+'">'+x[0]+'<b>'+x[2]+'</b>'+x[1]+'</div>').join('');
+}
+function readSummary(){const c=calc(false);say('आपने '+c.days+' दिन काम किया। कमाई '+c.earned+' रुपये। अग्रिम '+c.adv+' रुपये। बाकी '+c.due+' रुपये।')}
+$('listen').onclick=readSummary;
+$('proofBtn').onclick=()=>{
+  const v=db.entries.filter(e=>e.status==='verified'&&e.date.slice(0,7)===month()),c=calc(true);
+  $('proof').innerHTML='<div class="proof"><h3 style="margin-top:0">🧾 Hisaab Proof - '+db.worker+'</h3>'+(v.length?v.map(e=>'<div>✔ '+e.date+' · '+e.employer+' · '+(e.type==='advance'?'₹'+e.amount+' advance':e.type==='kaam'?'kaam':'chhutti')+'</div>').join(''):'<div>Abhi koi verified entry nahi.</div>')+'<hr><b>Din: '+c.days+' · Kamai: ₹'+c.earned+' · Advance: ₹'+c.adv+' · Baaki: ₹'+c.due+'</b><div class="small">Sirf voice-verified entries. Screenshot lekar share kijiye.</div></div>';
+};
+
+/* ---------- ui ---------- */
+function tab(n){[1,2,3].forEach(i=>{$('v'+i).classList.toggle('hide',i!==n);$('t'+i).classList.toggle('on',i===n)});render()}
+[1,2,3].forEach(i=>$('t'+i).onclick=()=>tab(i));
+$('mic').onclick=()=>listen(handle);
+document.querySelectorAll('#chips [data-p]').forEach(b=>b.onclick=()=>handle(b.dataset.p));
+if(!SR)$('chips').classList.remove('hide');
+window.addEventListener('offline',()=>$('saved').textContent='📱 Phone mein saved (offline)');
+render();
+</script>
+</body>
+</html>
